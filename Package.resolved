@@ -1,5 +1,5 @@
 {
-  "originHash" : "f7305ce507950dabe7166466126fda5a18eba59a9df128b322219161dcf474bb",
+  "originHash" : "436fbe2e2d50fdd16513efebd980d7bdf43cb56ffcfe720d012b1a5dad521aa9",
   "pins" : [
     {
       "identity" : "arraytrie",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/0xLattice/cashew.git",
       "state" : {
-        "revision" : "89ca1dd2a8a3704be8ab0ee76074d63386416d32",
-        "version" : "5.3.0"
+        "revision" : "d2baa3e8e033013fcaf4ebfed8bf265aeb1f46d2",
+        "version" : "5.4.0"
       }
     },
     {
