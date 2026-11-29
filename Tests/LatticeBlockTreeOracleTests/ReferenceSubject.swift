@@ -178,6 +178,7 @@ struct ReferenceSubject: OracleSubject {
                 .map { hex($0.toHexString()) } ?? "nil"
             seen["\(key) difficultyAnchor"] = render(tree.difficultyAnchor(forBlockHash: hash))
             seen["\(key) header"] = Self.describe(tree.headerSnapshot(of: hash))
+            seen["\(key) parentState"] = tree.headerSnapshot(of: hash)?.parentStateCID ?? "nil"
             seen["\(key) strongestGrind"] = render(tree.strongestGrind(of: hash))
             seen["\(key) scheduleSpec"] = tree.scheduleSpec(underParent: hash)
                 .map { "targetBlockTime=\($0.targetBlockTime)" } ?? "nil"
