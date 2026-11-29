@@ -189,8 +189,9 @@ public struct ConnectVerdict: Sendable {
 
     /// The block `connect` executed, as it decoded it, when the verdict is
     /// valid: a caller storing the block need not resolve and decode its
-    /// node again. Only the block's own node: its links (transactions,
-    /// states, children) are not loaded. Nil for any other verdict.
+    /// node again. Its own node, and its spec when connect had its parent's
+    /// verdict: its other links (parent, transactions, states, children) are
+    /// not loaded. Nil for any other verdict.
     public var connectedBlock: Block? {
         if case .valid(_, _, _, let block) = outcome { return block }
         return nil
@@ -441,8 +442,16 @@ extension ChainTree {
     /// tree. A child's parent facts are read from `parentFacts` (nil knows
     /// nothing, so a child block that needs one gets no verdict). Apply the
     /// result with `applyConnect`.
+    ///
+    /// `previous` is the verdict of the block executed just before this one,
+    /// when blocks are executed in order: when it is valid and that block is
+    /// this one's parent, validation reads the parent, and the spec they
+    /// share, from it rather than fetching them again. The verdict is the one
+    /// those fetches would give; where they would fail, the block gets that
+    /// verdict instead of a retry.
     public static func connect(
         _ job: ConnectJob,
+        after previous: ConnectVerdict? = nil,
         fetcher: any Fetcher,
         parentFacts: (any ParentChainFacts)? = nil,
         validationContext: ValidationContext = .current
@@ -478,9 +487,31 @@ extension ChainTree {
                 return verdict(.invalid(isGenesis: true))
             }
         }
+        // What validation reads by CID that is already in hand: the parent,
+        // when `previous` executed it, and the spec, which every block of a
+        // chain names (spec continuity), from that parent, or else read here
+        // so the verdict hands it on. Each is attached only under the CID
+        // this block links, so validation reads the bytes it would have
+        // fetched. Without a parent in hand nothing is read here: validation
+        // fetches the parent and spec together, as it always has. A spec this
+        // read cannot get is left to validation, which reads it and
+        // classifies the failure.
+        let parent: VolumeImpl<Block>? = previous.flatMap { previous in
+            guard let held = previous.connectedBlock, block.parent?.rawCID == previous.blockHash else { return nil }
+            return VolumeImpl(rawCID: previous.blockHash, node: held)
+        }
+        var spec = block.spec
+        if let parent {
+            if let held = parent.node?.spec, held.node != nil, held.rawCID == spec.rawCID {
+                spec = held
+            } else if let read = try? await spec.resolve(fetcher: fetcher) {
+                spec = read
+            }
+        }
+        let executed = block.linking(parent: parent ?? block.parent, spec: spec)
         let transition: BlockImport.ExecutedTransition
         switch await BlockImport.executeTransition(
-            block: block,
+            block: executed,
             blockHash: job.blockHash,
             fetcher: fetcher,
             chain: job.anchors,
@@ -514,7 +545,7 @@ extension ChainTree {
             ),
             transition.materializedPostState,
             transition.stateDiff,
-            block
+            block.linking(parent: block.parent, spec: spec)
         ))
     }
 
@@ -726,6 +757,19 @@ extension ChainTree {
             stateDiff: stateDiff,
             weighed: weighed
         ))
+    }
+}
+
+private extension Block {
+    /// This block with `parent` and `spec` for its links of those CIDs:
+    /// the same block, with what is loaded under them.
+    func linking(parent: VolumeImpl<Block>?, spec: VolumeImpl<ChainSpec>) -> Block {
+        Block(
+            version: version, parent: parent, transactions: transactions, target: target,
+            nextTarget: nextTarget, spec: spec, parentState: parentState, prevState: prevState,
+            postState: postState, children: children, height: height, timestamp: timestamp,
+            rewardRecipient: rewardRecipient, nonce: nonce
+        )
     }
 }
 
