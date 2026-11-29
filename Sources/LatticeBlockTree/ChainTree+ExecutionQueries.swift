@@ -68,6 +68,13 @@ extension ChainTree {
         graph.handle(blockHash).flatMap(graph.snapshot(of:))
     }
 
+    /// The parent-chain state a held block anchors to (its header's
+    /// `parentState`): `headerSnapshot(of:)`'s `parentStateCID`, without
+    /// spelling the snapshot's other states.
+    public func parentStateCID(of blockHash: String) -> String? {
+        graph.handle(blockHash).flatMap(graph.parentStateID(of:))?.string
+    }
+
     /// The parent CID a held block names, held or not.
     package func parentHash(of blockHash: String) -> String? {
         parent(of: blockHash)
