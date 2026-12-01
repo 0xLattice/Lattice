@@ -10,6 +10,9 @@ public func forkChoicePrefersBlock(
     _ candidateHash: String,
     over currentHash: String
 ) -> Bool {
+    if let candidate = CIDDigest(candidateHash), let current = CIDDigest(currentHash) {
+        return candidate < current
+    }
     let candidateBytes = (try? CID(candidateHash))?.rawBuffer
     let currentBytes = (try? CID(currentHash))?.rawBuffer
     switch (candidateBytes, currentBytes) {
