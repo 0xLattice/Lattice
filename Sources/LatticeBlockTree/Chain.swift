@@ -936,6 +936,20 @@ public struct ChainTree: Sendable {
         graph.handle(blockHash)
     }
 
+    /// The block a handle from `handle(of:)` names: its CID. Nil for a
+    /// handle this tree never gave. Lets a caller keep the handle, 4 bytes,
+    /// in place of the CID.
+    public func blockHash(ofHandle handle: UInt32) -> String? {
+        Int(handle) < graph.ids.count ? graph.hash(handle) : nil
+    }
+
+    /// The grind a handle from `grindHandle(of:at:)` names: its id and the
+    /// block it is credited at. Nil for a handle this tree never gave.
+    public func grind(ofHandle handle: UInt32) -> (id: String, block: String)? {
+        guard Int(handle) < graph.grinds.count else { return nil }
+        return (graph.grindIDs[Int(handle)].string, graph.hash(graph.grinds[Int(handle)].block))
+    }
+
     /// The parent CID a held block names, held or not; nil for a root or an
     /// unknown block.
     public func parent(of blockHash: String) -> String? {
