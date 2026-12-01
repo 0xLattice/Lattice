@@ -48,7 +48,7 @@ final class SettledRootTests: XCTestCase {
 
         mutating func addBlock(_ name: String, parent parentName: String?, directory: String) {
             let height = parentName.map { self.height[$0]! + 1 } ?? 0
-            let prev = parentName.map { post[$0]! } ?? SettledRootTests.preState
+            let prev = parentName.map { self.post[$0]! } ?? SettledRootTests.preState
             // Most blocks move state; one that does not produces nothing.
             let post = parentName == nil || Int.random(in: 0..<7, using: &rng) > 0
                 ? testCID("settled:post:\(name)") : prev
