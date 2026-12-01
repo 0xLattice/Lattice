@@ -212,10 +212,10 @@ extension BlockGraph {
     /// operation, so nothing above the graft point is updated. Its blocks'
     /// direct work is already on them, so the splice carries it.
     func graftComponent(rootedAt root: UInt32) -> Bool {
-        let parent = self[root].parent
+        let parent = isRoot(root) ? Self.none : self[root].parent
         if parent != Self.none {
             guard isRouted(parent) else { return false }
-        } else if self[root].height != 0 {
+        } else if self[root].height != 0, root != settledRoot {
             return false
         }
         // A member of a disconnected component cannot already be routed
@@ -339,7 +339,13 @@ extension ChainTree {
             // (a child at a height its parent cannot have) roots its own
             // component, as it does for the subtree measure.
             let parent = graph.linkedParent(of: current)
-            guard parent != BlockGraph.none else { return total.exact }
+            guard parent != BlockGraph.none else {
+                // Below the settled root, its ancestors' work as carried.
+                if current == graph.settledRoot, let settled = graph.settled {
+                    total.add(settled.summary.ancestryWork)
+                }
+                return total.exact
+            }
             current = parent
         }
     }
@@ -407,8 +413,8 @@ extension ChainTree {
     mutating func routeBlock(_ block: UInt32) -> Bool {
         let graph = mutableGraph
         let entry = graph[block]
-        guard entry.parent != BlockGraph.none else {
-            guard entry.height == 0 else { return false }
+        guard !graph.isRoot(block) else {
+            guard entry.height == 0 || block == graph.settledRoot else { return false }
             return graph.routeRoot(block)
         }
         // A disconnected component stays unrouted until an admitted ancestor

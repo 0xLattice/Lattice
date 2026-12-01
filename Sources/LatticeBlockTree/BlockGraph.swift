@@ -130,8 +130,16 @@ final class BlockGraph: @unchecked Sendable {
     /// Blocks whose declared spec is not their root's, mapped to their root's
     /// spec (`ChainTree.scheduleSpec(underParent:)`).
     var offRootSpec: [UInt32: UInt32] = [:]
-    /// The parentless height-0 blocks, in arrival order.
+    /// The parentless height-0 blocks, in arrival order; or, in a tree
+    /// started at a settled block, that one block (`settledRoot`).
     var roots: [UInt32] = []
+    /// The block a tree restored from a `SettledRoot` starts at, or `none`:
+    /// a root although it names a parent and sits above height 0. Only this
+    /// handle is ever such a root; a parentless block above height 0 is
+    /// refused as everywhere else.
+    var settledRoot = BlockGraph.none
+    /// What the tree keeps of the history below `settledRoot`.
+    var settled: SettledBase?
     private(set) var heldCount = 0
 
     // MARK: Fork choice
@@ -189,6 +197,8 @@ final class BlockGraph: @unchecked Sendable {
         copy.commitments = commitments
         copy.offRootSpec = offRootSpec
         copy.roots = roots
+        copy.settledRoot = settledRoot
+        copy.settled = settled
         copy.heldCount = heldCount
         copy.weights = weights
         copy.canonicalTip = canonicalTip
@@ -247,6 +257,12 @@ final class BlockGraph: @unchecked Sendable {
     }
 
     var count: Int { heldCount }
+
+    /// Whether `block` starts a component of its own: a genesis, or the
+    /// settled root.
+    func isRoot(_ block: UInt32) -> Bool {
+        self[block].parent == Self.none || block == settledRoot
+    }
 
     // MARK: Graph queries
 
@@ -592,7 +608,13 @@ final class BlockGraph: @unchecked Sendable {
             }
             let parentBlock = intern(parentID)
             self[block].parent = parentBlock
-            appendChild(block, to: parentBlock)
+            // The settled root names its parent, which the tree never holds:
+            // it is a root, never a block waiting on that parent.
+            if block == settledRoot {
+                roots.append(block)
+            } else {
+                appendChild(block, to: parentBlock)
+            }
         } else {
             roots.append(block)
         }

@@ -10,11 +10,9 @@ extension ChainTree {
     /// `parentState` must be (parent-chain continuity), and it is not a tip
     /// question: a side branch this chain executed counts the same.
     public func executedSetProduced(stateCID: String) -> Bool {
-        guard let canonical = CIDIdentity.canonicalString(stateCID),
-              let state = graph.stateHandle(canonical) else {
-            return false
-        }
-        return graph.chainProduced(state)
+        guard let canonical = CIDIdentity.canonicalString(stateCID) else { return false }
+        if let state = graph.stateHandle(canonical), graph.chainProduced(state) { return true }
+        return settledHeights(of: canonical) != nil
     }
 
     /// Whether this chain's executed set carried its state forward from
@@ -26,6 +24,11 @@ extension ChainTree {
     /// matching an unproven one. Logarithmic in the parent's size whatever the
     /// distance between the two states, and near-linear in how many blocks
     /// produced each, so many blocks sharing a state cannot make it quadratic.
+    ///
+    /// On a tree started at a settled block, a state produced below it is
+    /// read from `settledStateHeights`: every block the tree holds descends
+    /// from that block's ancestry, and on the ancestry a producer of `from`
+    /// is an ancestor of a producer of `to` exactly when it is no higher.
     public func executedSetAdvanced(from fromStateCID: String, to toStateCID: String) -> Bool {
         guard let from = CIDIdentity.canonicalString(fromStateCID),
               let to = CIDIdentity.canonicalString(toStateCID) else {
@@ -34,16 +37,24 @@ extension ChainTree {
         if from == to || from == LatticeState.emptyHeader.rawCID {
             return executedSetProduced(stateCID: to)
         }
-        guard let fromState = graph.stateHandle(from),
-              let toState = graph.stateHandle(to) else { return false }
-        return graph.weights.anyEncloses(
-            graph.anchoredProducers(of: fromState),
-            graph.anchoredProducers(of: toState)
-        )
+        let fromProducers = graph.stateHandle(from).map(graph.anchoredProducers(of:)) ?? []
+        let toProducers = graph.stateHandle(to).map(graph.anchoredProducers(of:)) ?? []
+        if graph.weights.anyEncloses(fromProducers, toProducers) { return true }
+        guard let below = settledHeights(of: from) else { return false }
+        if !toProducers.isEmpty { return true }
+        return settledHeights(of: to).map { below.lowerBound <= $0.upperBound } ?? false
+    }
+
+    /// Where on the settled block's ancestry `stateCID` was produced, for a
+    /// tree started at one.
+    private func settledHeights(of stateCID: String) -> ClosedRange<UInt64>? {
+        guard graph.settled != nil, let settledStateHeights else { return nil }
+        return settledStateHeights(stateCID)
     }
 
     /// This chain's genesis roots: the children of the genesis fork, which
     /// the act-on descent takes like any other fork (`heaviestExecutedTip`).
+    /// A tree started at a settled block has that block as its one root.
     public var genesisRoots: [String] {
         graph.roots.map(graph.hash)
     }

@@ -226,6 +226,13 @@ through another strategy, not that the content is objectively invalid.
 Lattice retains the complete accepted consensus graph and verified local grind
 coverage. It does not prune consensus inputs according to a node storage budget.
 
+A node may still choose its own finality: settle a block, decline everything
+below it, and start the chain's tree at it (`ChainTree.restore(settledAt:)`,
+from `settledSummary(at:)` of the tree it replaces). The tree then answers for
+the settled block and its descendants exactly as the complete graph does, and
+for nothing below. Lattice's rules are unchanged and Lattice prunes nothing:
+what is settled is the node's choice.
+
 The node decides how long to retain block bodies, materialized state,
 `StateDiff` payloads, proof Volumes, and CAS pins. `StateDiff` is local
 lifecycle metadata: an execution output (`ConnectVerdict.stateDiff`,

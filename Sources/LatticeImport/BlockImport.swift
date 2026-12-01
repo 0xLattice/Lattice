@@ -29,6 +29,11 @@ public enum BlockImportError: Error, Sendable, Equatable {
     /// CID (bytes that match but do not decode are dropped, spec section 9.9).
     /// The one header failure that blames its sender.
     case proofOfWorkInvalid
+    /// The block is at or below the height of the block this tree was
+    /// settled at (`ChainTree.restore(settledAt:)`), or its parent is: a
+    /// node's own finality, not a property of the block. Declined, never
+    /// held for retry, and never blamed on its sender.
+    case belowSettledRoot
 }
 
 enum BlockImport {
@@ -236,7 +241,7 @@ enum BlockImport {
         case .unavailableEvidence, .providerMalformedEvidence,
              .crossChainEvidenceRequired, .localVerificationFailure,
              .notYetValid, .notAcceptedAtCurrentChain,
-             .executedVerdictContradiction:
+             .executedVerdictContradiction, .belowSettledRoot:
             return false
         }
     }

@@ -24,8 +24,13 @@ extension BlockGraph {
     /// holds one block per height in height order, so this is direct while
     /// the path is contiguous from height 0, and a binary search otherwise.
     func canonicalIndex(ofHeight height: UInt64) -> Int? {
-        if height < UInt64(canonical.count), self[canonical[Int(height)]].height == height {
-            return Int(height)
+        // Offset from the path's root: height 0, or the settled root's.
+        if let first = canonical.first {
+            let base = self[first].height
+            if height >= base, height - base < UInt64(canonical.count),
+               self[canonical[Int(height - base)]].height == height {
+                return Int(height - base)
+            }
         }
         var low = 0, high = canonical.count
         while low < high {
@@ -47,6 +52,9 @@ extension BlockGraph {
     /// target, read from its held header.
     func anchor(setBy block: UInt32) -> DifficultyAnchor? {
         let entry = self[block]
+        // The settled root above height 1 is anchored by a block the tree
+        // does not hold: the summary carries its anchor.
+        if block == settledRoot, entry.height > 1 { return settled?.anchor }
         guard entry.flags.contains(.hasSnapshot) else { return nil }
         return DifficultyAnchor(blockHeight: 1, timestamp: entry.timestamp, target: entry.target.uint256)
     }
@@ -106,7 +114,7 @@ extension BlockGraph {
             let entry = self[next]
             guard entry.flags.contains(.held), !entry.flags.contains(.anchored),
                   entry.flags.contains(.validated) else { continue }
-            let parentAnchored = entry.parent == Self.none || isAnchored(entry.parent)
+            let parentAnchored = isRoot(next) || isAnchored(entry.parent)
             // A proven-invalid block extends nothing: its subtree left fork
             // choice, and the states it declared are not states this chain
             // stands behind.
@@ -199,8 +207,8 @@ extension BlockGraph {
         var below = mutatedAt
         while !isCanonical(current) {
             let entry = self[current]
-            guard entry.parent != Self.none else {
-                return entry.height == 0 ? .otherRoot : .malformed
+            guard !isRoot(current) else {
+                return entry.height == 0 || current == settledRoot ? .otherRoot : .malformed
             }
             guard isHeld(entry.parent), self[entry.parent].height < entry.height else { return .malformed }
             below = current
@@ -234,7 +242,7 @@ extension BlockGraph {
             // The increase landed under another genesis root, so nothing in
             // the canonical root's tree moved: if that root still wins among
             // the roots, the whole canonical path stands. O(#roots).
-            guard let canonicalRoot = canonicalBlock(atHeight: 0),
+            guard let canonicalRoot = canonical.first,
                   selectableRoot() == canonicalRoot else { return nil }
 #if DEBUG
             truncatedCanonicalProjectionCount += 1
@@ -462,11 +470,12 @@ extension ChainTree {
     /// from genesis; nil while the canonical genesis root is not executed
     /// (the act-on descent then starts at another root, if one is).
     /// The executed blocks on one path are a prefix of it, so this is a
-    /// binary search over heights.
+    /// binary search over heights. The path starts at its root: a genesis,
+    /// or the settled root.
     private func executedPrefix() -> UInt32? {
-        guard let genesis = graph.canonicalBlock(atHeight: 0),
+        guard let genesis = graph.canonical.first,
               graph.isValidated(genesis) else { return nil }
-        var low: UInt64 = 0
+        var low = graph[genesis].height
         var high = highestBlockHeight
         while low < high {
             let middle = low + (high - low + 1) / 2

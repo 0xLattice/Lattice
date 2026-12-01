@@ -78,6 +78,21 @@ extension BlockGraph {
     /// the UNFILTERED graph. Idempotent.
     func serve(_ directory: String) {
         guard served.insert(directory).inserted else { return }
+        // Below a settled root, the run its parent belongs to, as carried:
+        // the settled root settles from its parent like any other block.
+        if let settled {
+            if let run = settled.runs[directory] {
+                setCarrier(run.carrier, of: settled.parent, directory: directory)
+            }
+            // The retained runs no longer grow; each is kept for the child
+            // its committer commits.
+            for run in (settled.runs[directory].map { [$0] } ?? []) + (settled.retained[directory] ?? []) {
+                runWork[directory, default: [:]][run.carrier] = run.below
+                if let child = settled.carriers[run.carrier]?.children[directory] {
+                    committers[directory, default: [:]][child.string, default: []].insert(run.carrier)
+                }
+            }
+        }
         let names = servedNames([directory])
         var stack = roots
         while let block = stack.popLast() {
@@ -214,7 +229,9 @@ extension ChainTree {
     /// The run of `committer` into `directory`: the credited work of the
     /// connected blocks whose nearest committer it is. Nil when it has none.
     func runWork(of committer: String, directory: String) -> WorkSum? {
-        graph.handle(committer).flatMap { graph.runWork[directory]?[$0] }
+        // A carrier below a settled root keeps a run without being held.
+        BlockID(committer).flatMap { graph.ids.firstIndex(of: $0) }
+            .flatMap { graph.runWork[directory]?[UInt32($0)] }
     }
 
     /// The credited work of a held block's own grinds alone.
@@ -275,7 +292,7 @@ extension ChainTree {
             // Exact (§9.2): a run past 256 bits is credited in full, never
             // skipped or clamped, so the value is the parent graph's alone.
             guard let run = parentRuns[committer],
-                  let hash = source.committedChild(of: committer, directory: directory)?.string,
+                  let hash = source.carriedChild(of: committer, directory: directory)?.string,
                   let block = graph.handle(hash),
                   // The run's counterpart of §5.3 step 3 (§9.10): a run credits
                   // the committed block only when that block anchors at the
@@ -285,8 +302,8 @@ extension ChainTree {
                   // history abandoned — takes no work from this run. Either
                   // header unrecorded credits nothing.
                   let anchor = graph.parentStateID(of: block),
-                  anchor == source.prevStateID(of: committer),
-                  let value = run.subtracting(source.grindWork(of: committer)),
+                  anchor == source.carriedPrevState(of: committer),
+                  let value = run.subtracting(source.carriedGrindWork(of: committer)),
                   let id = AttributedRunIdentity(
                       carrierBlockHash: committerHash, directory: directory
                   ).contributionID.flatMap(GrindID.init),

@@ -389,6 +389,14 @@ public struct ChainTree: Sendable {
     /// replay step reads the projection — so it is computed exactly once at
     /// the end of replay instead of per event.
     var deferProjectionForReplay = false
+    /// For a tree started at a settled block (`restore(settledAt:)`): the
+    /// heights on that block's own ancestry, below it, at which an executed
+    /// block produced a state — the lowest and the highest — or nil where
+    /// none did. The node answers it from the history it settled; parent-state
+    /// continuity (`executedSetProduced`, `executedSetAdvanced`) reads it for
+    /// a state the tree's own blocks do not produce. Unread when nil, and
+    /// on a tree started at genesis.
+    public var settledStateHeights: (@Sendable (_ stateCID: String) -> ClosedRange<UInt64>?)?
 
     /// The block tree (BlockGraph.swift), to read.
     var graph: BlockGraph { storage }
@@ -721,7 +729,7 @@ public struct ChainTree: Sendable {
     /// The batches `restore(facts:)` replays. Blocks are matched to work by
     /// `standardCID`, as `TrustedImportBatch` matches them. A block fact with
     /// no work fact for it replays alone, which restore refuses as corrupt.
-    private static func replayBatches(of facts: [ChainFact]) -> [BlockImportBatch] {
+    static func replayBatches(of facts: [ChainFact]) -> [BlockImportBatch] {
         func key(_ hash: String) -> String { standardCID(hash) ?? hash }
         var firstWork: [String: Int] = [:]
         for (index, fact) in facts.enumerated() {
@@ -757,21 +765,36 @@ public struct ChainTree: Sendable {
         try restoring(batches, context: nil, specs: specs, parent: nil)
     }
 
-    private static func restoring(
+    static func restoring(
         _ batches: [BlockImportBatch],
         context: ChainRuntimeContext?,
         specs: [ChainSpec],
-        parent: ChainTree?
+        parent: ChainTree?,
+        settled: SettledRoot? = nil
     ) throws -> ChainTree {
-        guard batches.contains(where: decodesAsGenesis) else {
-            throw ChainTreeRestoreError.corruptConsensusGraph
-        }
         var chain = try ChainTree(
             canonicalTip: "",
             canonicalHashes: [],
             indexToBlockHash: [:],
             hashToBlock: [:]
         )
+        if let settled {
+            // A tree started at a settled block replays from that block's
+            // own fact, as one started at genesis replays from a genesis.
+            guard chain.mutableGraph.startSettled(at: settled),
+                  batches.contains(where: { batch in
+                      guard let block = TrustedImportBatch(batch)?.block else { return false }
+                      return block.blockHash == settled.blockHash
+                          && block.blockHeight == settled.blockHeight
+                          && block.parentBlockHash == settled.parentBlockHash
+                  }) else {
+                throw ChainTreeRestoreError.corruptConsensusGraph
+            }
+        } else {
+            guard batches.contains(where: decodesAsGenesis) else {
+                throw ChainTreeRestoreError.corruptConsensusGraph
+            }
+        }
         // The node may enumerate its durable facts in any order. The
         // projection is a derived cache and no replay step reads it, so it
         // is deferred across the whole replay and computed exactly once —
@@ -781,6 +804,10 @@ public struct ChainTree: Sendable {
         chain.context = context
         chain.beginReplayProjectionDeferral()
         try replay(batches[...], onto: &chain)
+        if let settled {
+            // The summary attests the settled block executed from genesis.
+            chain.markValidated(blockHash: settled.blockHash)
+        }
         if let parent, let directory = context?.path.last, context?.isRoot == false {
             chain.applyParentRun(from: parent, directory: directory)
         }
@@ -842,6 +869,9 @@ public struct ChainTree: Sendable {
                 }
             }
             guard completed else {
+                // A tree started at a settled block holds nothing below it,
+                // so a fact for a block it never held is one below it.
+                if chain.graph.settled != nil { return }
                 throw ChainTreeRestoreError.corruptConsensusGraph
             }
             pending = deferred
@@ -1166,7 +1196,9 @@ public struct ChainTree: Sendable {
         // and acquires one when it connects. The anchor is held as the
         // height-1 block it is read from.
         let parent = graph[block].parent
-        if input.blockHeight == 1 {
+        // The settled root reads its anchor from the summary
+        // (`BlockGraph.anchor(setBy:)`), so it is its own anchor too.
+        if input.blockHeight == 1 || block == graph.settledRoot {
             graph[block].anchor = block
         } else if parent != BlockGraph.none {
             graph[block].anchor = graph[parent].anchor
@@ -1304,6 +1336,20 @@ public struct ChainTree: Sendable {
             }
         }
         if let input = trusted.block {
+            if let settled = graph.settled {
+                if input.blockHash == settled.summary.blockHash {
+                    guard input.blockHeight == settled.height,
+                          input.parentBlockHash == settled.summary.parentBlockHash else {
+                        throw ChainTreeRestoreError.corruptConsensusGraph
+                    }
+                } else if input.blockHeight <= settled.height
+                            || input.parentBlockHash.flatMap(graph.handle) == nil {
+                    // Below the settled block, or on a branch that leaves
+                    // its line below it (every block's parent replays
+                    // first): history this tree does not keep.
+                    return nil
+                }
+            }
             // The root chain's pin, at the one reducer every fact passes
             // through: no root genesis but the configured one, live or replayed.
             if input.parentBlockHash == nil, let context,
@@ -1462,6 +1508,7 @@ public struct ChainTree: Sendable {
         guard let parentHash = input.parentBlockHash else {
             return input.blockHeight == 0
         }
+        if let settled = graph.settled, input.blockHash == settled.summary.blockHash { return true }
         return graph.handle(parentHash).map(graph.isRouted) ?? false
     }
 }

@@ -1506,6 +1506,14 @@ Lattice retains the complete accepted consensus graph and every verified local
 grind location. It performs no age-, depth-, body-, or state-retention pruning
 of consensus inputs.
 
+A node may settle a block of its own choosing (node-local finality, a node
+policy and never a protocol fact) and start its block tree there: the tree
+then holds the settled block and its descendants, answers for them exactly as
+the complete graph does, and answers nothing below them. It declines, as below
+the settled block, every header at or below its height and every header whose
+parent at that height is not the settled block. The validity rules and every consensus byte are unchanged, and
+Lattice itself still prunes nothing.
+
 What a node may keep or discard beyond those inputs is in Appendix A.1.
 
 ### 9.8 Persistence
@@ -1837,7 +1845,9 @@ state); withdrawals return it.
 8. A non-genesis child's `parentState` was produced by the immediate parent's
    executed set at or below a block that produced its predecessor's
    `parentState` (§5.3 step 6); keeping the same reference is no exemption
-9. Lattice never prunes accepted graph or verified local-work facts
+9. Lattice never prunes accepted graph or verified local-work facts; a node
+   that starts a tree at a block it settled (§9.7) answers only for that
+   block and its descendants
 10. There is no finality threshold; a strictly heavier effective subtree may reorg at any depth
 11. One explicit validation-time context governs one import attempt
 
