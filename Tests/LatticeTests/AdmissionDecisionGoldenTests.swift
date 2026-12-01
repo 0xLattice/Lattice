@@ -383,6 +383,7 @@ private struct AdmissionFixtures {
         case .notAcceptedAtCurrentChain: return ("notAcceptedAtCurrentChain", nil, nil)
         case .executedVerdictContradiction: return ("executedVerdictContradiction", nil, nil)
         case .proofOfWorkInvalid: return ("proofOfWorkInvalid", nil, nil)
+        case .belowSettledRoot: return ("belowSettledRoot", nil, nil)
         case .crossChainEvidenceRequired(let requirement):
             switch requirement {
             case .childProof(let chainPath, let childCID):

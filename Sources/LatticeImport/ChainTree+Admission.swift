@@ -101,7 +101,8 @@ public enum ChainTreeAdmission: Sendable {
     case duplicate(promotedCommit: ChainCommit?)
     /// Refused: no fact was emitted and the tree is unchanged. For a header,
     /// only `.proofOfWorkInvalid` blames its sender; `.notYetValid` and
-    /// `.unavailableEvidence` are held and retried; anything else is dropped.
+    /// `.unavailableEvidence` are held and retried; anything else is dropped,
+    /// `.belowSettledRoot` included.
     case rejected(BlockImportError)
 
     public var update: ChainTreeUpdate? {
@@ -302,6 +303,10 @@ extension ChainTree {
     ///   (`timestamp <= parent.timestamp`, or the target).
     /// - `.notYetValid` / `.unavailableEvidence` (hold): a timestamp in this
     ///   node's future, an unknown parent, or a difficulty anchor not in hand.
+    /// - `.belowSettledRoot` (drop, no blame): on a tree started at a settled
+    ///   block, a block at or below its height, or one above it whose parent
+    ///   at its height is not the settled block — a branch leaving the
+    ///   settled block's line below it.
     /// - Anything else (drop, no blame): version, height, the child-index
     ///   binding or a non-standard child in it, a malformed reward
     ///   recipient, a genesis.
@@ -324,6 +329,12 @@ extension ChainTree {
         }
         if contains(blockHash: blockHash) {
             return addWork(contribution, to: blockHash)
+        }
+        if let settledHeight,
+           block.height <= settledHeight
+            || (block.height == settledHeight + 1
+                && !(block.parent.map { contains(blockHash: $0.rawCID) } ?? false)) {
+            return .rejected(.belowSettledRoot)
         }
         guard acceptsWorkLocation(of: contribution.id, at: blockHash) else {
             return .rejected(.providerMalformedEvidence)
@@ -620,6 +631,8 @@ extension ChainTree {
         guard let blockHash = try? BlockHeader(node: block).rawCID else {
             return .rejected(.proofOfWorkInvalid)
         }
+        // A tree started at a settled block holds no genesis.
+        guard settledHeight == nil else { return .rejected(.belowSettledRoot) }
         guard BlockImport.genesisAdmissible(block, blockHash: blockHash, context: context) else {
             return .rejected(.protocolInvalid)
         }
