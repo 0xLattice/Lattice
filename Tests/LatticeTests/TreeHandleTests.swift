@@ -54,4 +54,24 @@ final class TreeHandleTests: XCTestCase {
         XCTAssertEqual(copy.grindHandle(of: grindA, at: child), grindHandle)
         XCTAssertNil(copy.handle(of: sibling))
     }
+
+    /// A handle names back what it was given for: a block's its CID, a
+    /// grind's its id and the block it is credited at.
+    func testAHandleNamesWhatItWasGivenFor() throws {
+        let genesis = testCID("handles:genesis")
+        let child = testCID("handles:child")
+        let grind = testCID("handles:grind-a")
+        let tree = try ChainTree.restoreWithoutContext(replaying: [
+            .staged([Self.block(genesis, parent: nil, height: 0), Self.work(genesis, 1, at: genesis)]),
+            .staged([Self.block(child, parent: genesis, height: 1), Self.work(grind, 1, at: child)]),
+        ])
+        for block in [genesis, child] {
+            XCTAssertEqual(tree.blockHash(ofHandle: try XCTUnwrap(tree.handle(of: block))), block)
+        }
+        let named = try XCTUnwrap(tree.grind(ofHandle: try XCTUnwrap(tree.grindHandle(of: grind, at: child))))
+        XCTAssertEqual(named.id, grind)
+        XCTAssertEqual(named.block, child)
+        XCTAssertNil(tree.blockHash(ofHandle: 1_000), "a handle never given names nothing")
+        XCTAssertNil(tree.grind(ofHandle: 1_000))
+    }
 }
