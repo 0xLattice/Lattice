@@ -198,4 +198,46 @@ final class HashBasedSignatureTests: XCTestCase {
         ).0
         XCTAssertTrue(valid)
     }
+
+    /// A key of a type with no verification rule signs nothing, whatever
+    /// stands as its signature: a block spending from its address is invalid.
+    func testABlockRefusesATransferUnderAnyOtherKeyType() async throws {
+        // Type code 0x1221 (varint `a1 24`), which no rule reads.
+        let key = "a124" + String(repeating: "5a", count: 32)
+        let address = CryptoUtils.createAddress(from: key)
+        let genesisTimestamp: Int64 = 1_800_000_000_000
+        let fetcher = StorableFetcher()
+        let premine = TransactionBody(
+            accountActions: [AccountAction(owner: address, delta: 1000)],
+            actions: [], depositActions: [], receiptActions: [], withdrawalActions: [],
+            signers: [], nonce: 0, chainPath: ["Nexus"]
+        )
+        let genesis = try await buildAndStoreGenesis(
+            spec: ChainSpec.test(premine: 1000),
+            transactions: [Transaction(signatures: [:], body: try HeaderImpl(node: premine))],
+            timestamp: genesisTimestamp, target: UInt256(1000), fetcher: fetcher
+        )
+        let body = TransactionBody(
+            accountActions: [AccountAction(owner: address, delta: -100)],
+            actions: [], depositActions: [], receiptActions: [], withdrawalActions: [],
+            signers: [address], nonce: 0, chainPath: ["Nexus"]
+        )
+        for (value, asBytes) in [("", false), ("00ff", false), ("00ff", true)] {
+            let transfer = Transaction(
+                signatures: [key: value], byteStringSignatureKeys: asBytes ? [key] : [],
+                body: try HeaderImpl(node: body)
+            )
+            XCTAssertFalse(transfer.signaturesAreValid())
+            let block = try await buildAndStoreBlock(
+                previous: genesis, transactions: [transfer],
+                timestamp: genesisTimestamp + 60_000, target: UInt256(1000), nonce: 1,
+                rewardRecipient: address, fetcher: fetcher
+            )
+            let valid = try await block.validateNexus(
+                fetcher: fetcher,
+                validationContext: ValidationContext(nowMilliseconds: genesisTimestamp + 120_000)
+            ).0
+            XCTAssertFalse(valid, "signature \(value.debugDescription), as bytes: \(asBytes)")
+        }
+    }
 }

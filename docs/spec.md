@@ -1014,23 +1014,10 @@ or SLH-DSA-SHA2-128s as text. One signature therefore has one encoding.
 
 Ed25519 keys remain valid and no rule retires them.
 
-**Other key types.** A `key` is canonical when it is the lowercase hex of an
-unsigned varint type code in its shortest spelling followed by the key bytes.
-A signature under a canonical key whose type code is neither `0xed` nor
-`0x1220` is valid whatever its `value`, in either form, and is not verified.
-A key that is not canonical makes the transaction invalid. The address of
-such a key is derived as for any key (section 11.1), so the signer rule below
-applies unchanged: these keys can sign only for their own addresses.
-
-This rule exists so that a later signature scheme can be added without
-splitting the chain. A release that gives a type code a verification rule
-only narrows what earlier nodes already accept, so they keep following a
-chain whose miners enforce it. Until a type code has a rule, anyone who knows
-a key of that type can sign for its address: funds MUST NOT be sent to one. A
-node SHOULD NOT relay or mine a transaction signed under such a key.
-
-A node that predates this section accepts only Ed25519 keys, and rejects
-every block containing a transaction signed under any other.
+**Other key types.** A signature under a key of any other type is invalid,
+whatever its `value`. Adding a signature scheme therefore changes what blocks
+are valid: nodes without it reject every block containing a transaction
+signed under the new type.
 
 A text entry under an SLH-DSA-SHA2-128s key is never a valid signature, and
 its `key` is kept as written, not rewritten to canonical Multikey hex: where
@@ -1038,7 +1025,8 @@ signatures are not checked (a genesis), it is the same uninterpreted entry it
 was before the key type existed.
 
 For each `(publicKeyHex, signature)` in an ordinary transaction's
-`tx.signatures`, the rule of the key's type MUST be satisfied. At least one signature is required. The set of addresses derived from the signing public
+`tx.signatures`, the verification of the key's type MUST succeed; a key of
+any other type fails. At least one signature is required. The set of addresses derived from the signing public
 keys MUST equal the set in `tx.body.signers`; extra and missing signers are both
 invalid. Genesis transaction signature fields are non-authoritative as described
 in section 5.1.

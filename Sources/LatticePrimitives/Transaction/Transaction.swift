@@ -116,16 +116,6 @@ public struct Transaction {
         body = try container.decode(HeaderImpl<TransactionBody>.self, forKey: .body)
     }
 
-    /// Whether every signature is under a key type that is verified
-    /// (`CryptoUtils.SignatureRule`). A block may carry a transaction for
-    /// which this is false; a node has no reason to relay or mine one.
-    public var signatureKeyTypesAreVerified: Bool {
-        signatures.keys.allSatisfy {
-            let rule = CryptoUtils.signatureRule(forPublicKeyHex: $0)
-            return rule == .ed25519 || rule == .slhDSASHA2128s
-        }
-    }
-
     /// The key type's one signature form: a byte string for
     /// SLH-DSA-SHA2-128s, hex text for every other.
     package static func signatureForm(isByteString: Bool, fitsKey publicKeyHex: String) -> Bool {

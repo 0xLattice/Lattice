@@ -23,11 +23,7 @@ import UInt256
 ///   decode, signature checks, and the validation of a block
 ///   carrying it. Ed25519 signatures on Apple hosts are randomized, so the
 ///   signatures are part of the file: the test reads them back and recomputes
-///   every conclusion. Three records differ from what 57.0.0 wrote, by
-///   design: `key-secp256k1-code`, `key-unregistered-code` and
-///   `key-bare-32-bytes` sign under key types with no verification rule,
-///   whose signatures are accepted since 60.0.0 (spec section 7.1). Their
-///   blocks are still invalid: the key is not the declared signer's.
+///   every conclusion.
 final class TransactionEncodingDifferentialTests: XCTestCase {
 
     // MARK: - Lattice 57.0.0, verbatim
