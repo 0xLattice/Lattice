@@ -38,7 +38,7 @@ final class HashBasedSignatureTests: XCTestCase {
 
     // MARK: - Keys and signatures
 
-    func testAKeyIsMultikeyWithTheRegisteredCodeAndDerivesToItsPublicKey() {
+    func testAKeyIsMultikeyWithTheRegisteredCodeAndDerivesToItsPublicKey() async {
         let key = Self.signed.key
         XCTAssertTrue(key.publicKey.hasPrefix("a024"), "varint of 0x1220, slhdsa-sha2-128s-pub")
         XCTAssertEqual(key.publicKey.count, 4 + 64)
@@ -49,7 +49,7 @@ final class HashBasedSignatureTests: XCTestCase {
         XCTAssertTrue(CryptoUtils.isAddress(Self.signed.address, of: key.publicKey))
     }
 
-    func testATransactionSignatureVerifiesOnlyForItsBodyAndKey() throws {
+    func testATransactionSignatureVerifiesOnlyForItsBodyAndKey() async throws {
         let signed = Self.signed
         let signature = try XCTUnwrap(signed.transaction.signatures[signed.key.publicKey])
         XCTAssertEqual(signature.count, 2 * 7_856)
@@ -78,7 +78,7 @@ final class HashBasedSignatureTests: XCTestCase {
 
     // MARK: - Encoding
 
-    func testTheSignatureIsEncodedAsBytesAndDecodesToTheSameTransaction() throws {
+    func testTheSignatureIsEncodedAsBytesAndDecodesToTheSameTransaction() async throws {
         let signed = Self.signed
         let signature = try XCTUnwrap(Data(hex: try XCTUnwrap(signed.transaction.signatures[signed.key.publicKey])))
         let encoded = try DagCBOR.encode(signed.transaction)
@@ -116,7 +116,7 @@ final class HashBasedSignatureTests: XCTestCase {
             .set(properties: [TRANSACTION_BODY_PROPERTY: Self.signed.transaction.body])
     }
 
-    func testEachKeyTypeVerifiesInOneSignatureFormOnly() throws {
+    func testEachKeyTypeVerifiesInOneSignatureFormOnly() async throws {
         let signed = Self.signed
         let signatureHex = try XCTUnwrap(signed.transaction.signatures[signed.key.publicKey])
 
@@ -157,7 +157,7 @@ final class HashBasedSignatureTests: XCTestCase {
     /// Before this key type existed a node did not parse an SLH-DSA key, so a
     /// text entry under one was kept as written, whatever its spelling. It
     /// still is: such a transaction decodes to the same bytes and CID.
-    func testATextEntryUnderAnSLHDSAKeyDecodesAsItDidBeforeTheKeyTypeExisted() throws {
+    func testATextEntryUnderAnSLHDSAKeyDecodesAsItDidBeforeTheKeyTypeExisted() async throws {
         let signed = Self.signed
         let uppercased = "A024" + signed.key.publicKey.dropFirst(4)
         let written = try DagCBOR.encode(Respelled(
