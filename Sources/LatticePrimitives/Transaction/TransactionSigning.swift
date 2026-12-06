@@ -1,4 +1,5 @@
 import cashew
+import Multikey
 
 public enum TransactionSigning {
     public static let domain = "lattice-tx-v1"
@@ -29,6 +30,10 @@ public enum TransactionSigning {
 
     public static func sign(body: TransactionBody, bodyCID: String? = nil, privateKeyHex: String) -> String? {
         CryptoUtils.sign(message: preimage(body: body, bodyCID: bodyCID), privateKeyHex: privateKeyHex)
+    }
+
+    public static func sign(body: TransactionBody, bodyCID: String? = nil, privateKeyHex: String, keyType: KeyType) -> String? {
+        CryptoUtils.sign(message: preimage(body: body, bodyCID: bodyCID), privateKeyHex: privateKeyHex, keyType: keyType)
     }
 
     public static func sign(bodyHeader: HeaderImpl<TransactionBody>, privateKeyHex: String) -> String? {

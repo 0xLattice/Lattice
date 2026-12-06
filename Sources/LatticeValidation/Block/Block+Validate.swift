@@ -776,6 +776,12 @@ public extension Block {
         let txHeaders = try transactionsNode.allKeysAndValues().values
         if txHeaders.contains(where: { $0.node == nil }) { throw ValidationErrors.transactionNotResolved }
         let txs = txHeaders.map { $0.node! }
+        // Before the signature rules: a signature encoding this block's
+        // timestamp does not accept yet makes the block invalid whoever
+        // judged the signatures, and in a genesis block too, which checks
+        // none.
+        let blockTimestamp = timestamp
+        if txs.contains(where: { !$0.signatureEncodingsAreAccepted(atBlockTimestamp: blockTimestamp) }) { return nil }
         if try await txs.concurrentMap({ try await validator($0) }).contains(false) { return nil }
         let transactionBodiesMaybe = txs.map { $0.body.node }
         if transactionBodiesMaybe.contains(where: { $0 == nil }) { throw ValidationErrors.transactionNotResolved }

@@ -24,8 +24,8 @@ let package = Package(
         // Exact: SHA-256, signature verification, and key-to-address encoding
         // decide validity.
         .package(url: "https://github.com/apple/swift-crypto.git", exact: "3.15.1"),
-        .package(url: "https://github.com/0xLattice/Multikey.git", exact: "1.0.0"),
-        .package(url: "https://github.com/0xLattice/cashew.git", exact: "5.4.0"),
+        .package(url: "https://github.com/0xLattice/Multikey.git", exact: "1.1.0"),
+        .package(url: "https://github.com/0xLattice/cashew.git", exact: "5.5.0"),
         // `@DagCBORCodable` writes the bytes that name blocks and state.
         .package(url: "https://github.com/0xLattice/DagCBORKit.git", exact: "1.0.0"),
         // Exact: UInt256's hex encoding is in the proof-of-work preimage, and

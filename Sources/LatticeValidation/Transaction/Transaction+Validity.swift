@@ -12,11 +12,16 @@ extension Transaction {
     }
 
     private func signaturesAreValid(_ bodyNode: TransactionBody) -> Bool {
-        guard let signatures = Self.normalized(signatures),
-              !signatures.isEmpty else {
+        guard let (signatures, byteStringKeys) = Self.normalized(
+            signatures, byteStringKeys: byteStringSignatureKeys
+        ), !signatures.isEmpty else {
             return false
         }
         for (publicKeyHex, signature) in signatures {
+            // One form per key type, so one signature has one encoding.
+            if !Self.signatureForm(isByteString: byteStringKeys.contains(publicKeyHex), fitsKey: publicKeyHex) {
+                return false
+            }
             if !TransactionSigning.verify(body: bodyNode, bodyCID: body.rawCID, signature: signature, publicKeyHex: publicKeyHex) {
                 return false
             }
@@ -34,7 +39,9 @@ extension Transaction {
     }
 
     private func signaturesMatchSigners(_ bodyNode: TransactionBody) -> Bool {
-        guard let signatures = Self.normalized(signatures) else { return false }
+        guard let signatures = Self.normalized(
+            signatures, byteStringKeys: byteStringSignatureKeys
+        )?.signatures else { return false }
         let signatureHashes = Set(signatures.keys.map {
             CryptoUtils.createAddress(from: $0)
         })

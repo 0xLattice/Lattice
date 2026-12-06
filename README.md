@@ -133,7 +133,7 @@ The documents are published at
 - [`cashew`](https://github.com/0xLattice/cashew) for content-addressed
   structures
 - [`swift-crypto`](https://github.com/apple/swift-crypto) for Ed25519 and
-  SHA-256
+  SHA-256. SLH-DSA-SHA2-128s signatures are implemented here, over SHA-256
 - [`WasmKit`](https://github.com/swiftwasm/WasmKit) for deterministic policy
   execution
 

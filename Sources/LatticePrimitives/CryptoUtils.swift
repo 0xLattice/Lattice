@@ -6,7 +6,45 @@ import cashew
 public struct CryptoUtils {
     public static let signatureDomain = "lattice-tx-v1:"
 
+    /// Milliseconds since the Unix epoch (1 March 2027, 00:00 UTC). A block
+    /// whose timestamp is at or after this accepts transactions whose
+    /// signatures are written as byte strings, the form SLH-DSA-SHA2-128s
+    /// keys sign in; an earlier block carrying one is invalid. Timestamps
+    /// strictly increase along a chain, so each chain crosses this once.
+    /// Ed25519 keys are accepted at every timestamp.
+    public static let slhDSAActivationTimestamp: Int64 = 1_803_859_200_000
+
     // MARK: - Key Generation (Ed25519 default)
+
+    /// A new key pair of the given type, as hex: the private key, and the
+    /// public key in Multikey form. Nil for a type Lattice does not sign with.
+    public static func generateKeyPair(keyType: KeyType) -> (privateKey: String, publicKey: String)? {
+        switch keyType {
+        case .ed25519:
+            return generateKeyPair()
+        case .slhDSASHA2128s:
+            let privateKey = SLHDSASHA2128s.generatePrivateKey()
+            let publicKey = Data(privateKey.suffix(SLHDSASHA2128s.publicKeySize))
+            return (privateKey.hexString, Multikey(keyType: .slhDSASHA2128s, keyBytes: publicKey).encode().hexString)
+        default:
+            return nil
+        }
+    }
+
+    /// The Multikey public key of a private key of the given type.
+    public static func publicKey(forPrivateKeyHex privateKeyHex: String, keyType: KeyType) -> String? {
+        guard let privateKey = Data(hex: privateKeyHex) else { return nil }
+        let publicKey: Data?
+        switch keyType {
+        case .ed25519:
+            publicKey = (try? Curve25519.Signing.PrivateKey(rawRepresentation: privateKey))?.publicKey.rawRepresentation
+        case .slhDSASHA2128s:
+            publicKey = SLHDSASHA2128s.publicKey(forPrivateKey: privateKey)
+        default:
+            publicKey = nil
+        }
+        return publicKey.map { Multikey(keyType: keyType, keyBytes: $0).encode().hexString }
+    }
 
     public static func generateKeyPair() -> (privateKey: String, publicKey: String) {
         let privateKey = Curve25519.Signing.PrivateKey()
@@ -17,6 +55,20 @@ public struct CryptoUtils {
     }
 
     // MARK: - Signing
+
+    /// Signs with a key of the given type. An SLH-DSA-SHA2-128s private key
+    /// is the 64 bytes `SK.seed || SK.prf || PK.seed || PK.root`.
+    public static func sign(message: String, privateKeyHex: String, keyType: KeyType) -> String? {
+        switch keyType {
+        case .ed25519:
+            return sign(message: message, privateKeyHex: privateKeyHex)
+        case .slhDSASHA2128s:
+            guard let privateKey = Data(hex: privateKeyHex) else { return nil }
+            return SLHDSASHA2128s.signature(for: signaturePayload(message), privateKey: privateKey)?.hexString
+        default:
+            return nil
+        }
+    }
 
     public static func sign(message: String, privateKeyHex: String) -> String? {
         guard let privateKeyData = Data(hex: privateKeyHex),
@@ -67,6 +119,8 @@ public struct CryptoUtils {
                   let pubKey = try? Curve25519.Signing.PublicKey(rawRepresentation: mk.keyBytes),
                   signature.count == 64 else { return false }
             return pubKey.isValidSignature(signature, for: message)
+        case .slhDSASHA2128s:
+            return SLHDSASHA2128s.isValidSignature(signature, for: message, publicKey: mk.keyBytes)
         default:
             return false
         }
