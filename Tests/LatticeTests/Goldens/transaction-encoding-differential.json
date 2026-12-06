@@ -880,7 +880,7 @@
       ],
       "constructedCID" : "bafyreidp4h34rtqyf76jchf5nxvmugkiv5pgifczpgwb27i5q5doindrci",
       "constructedSignaturesMatchSigners" : false,
-      "constructedSignaturesValid" : false,
+      "constructedSignaturesValid" : true,
       "decoded" : [
         {
           "key" : "e7018a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -889,7 +889,7 @@
       ],
       "decodedCID" : "bafyreidp4h34rtqyf76jchf5nxvmugkiv5pgifczpgwb27i5q5doindrci",
       "decodedSignaturesMatchSigners" : false,
-      "decodedSignaturesValid" : false,
+      "decodedSignaturesValid" : true,
       "input" : [
         {
           "key" : "e7018a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -920,7 +920,7 @@
       ],
       "constructedCID" : "bafyreifemi5n7xbnxjfd5vmvbp5rbkj25fvxf2k3wozbpye5imar7v2ly4",
       "constructedSignaturesMatchSigners" : false,
-      "constructedSignaturesValid" : false,
+      "constructedSignaturesValid" : true,
       "decoded" : [
         {
           "key" : "018a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -929,7 +929,7 @@
       ],
       "decodedCID" : "bafyreifemi5n7xbnxjfd5vmvbp5rbkj25fvxf2k3wozbpye5imar7v2ly4",
       "decodedSignaturesMatchSigners" : false,
-      "decodedSignaturesValid" : false,
+      "decodedSignaturesValid" : true,
       "input" : [
         {
           "key" : "018a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -960,7 +960,7 @@
       ],
       "constructedCID" : "bafyreibbekm4wk24c2d2d5zgjmpug5hd6aryop2cleai3cknq7mhd6tfuu",
       "constructedSignaturesMatchSigners" : false,
-      "constructedSignaturesValid" : false,
+      "constructedSignaturesValid" : true,
       "decoded" : [
         {
           "key" : "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -969,7 +969,7 @@
       ],
       "decodedCID" : "bafyreibbekm4wk24c2d2d5zgjmpug5hd6aryop2cleai3cknq7mhd6tfuu",
       "decodedSignaturesMatchSigners" : false,
-      "decodedSignaturesValid" : false,
+      "decodedSignaturesValid" : true,
       "input" : [
         {
           "key" : "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",

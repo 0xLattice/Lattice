@@ -491,7 +491,6 @@ A non-genesis nexus block `B` with previous block `P` is valid if and only if:
    and `B.nextTarget` equals section 5.5's absolute schedule computed from the
    branch's height-1 anchor and `B`
 7. All transactions pass Nexus transaction validation:
-   - Every signature's encoding is accepted at `B.timestamp` (section 7.1)
    - Signatures are valid over the `lattice-tx-v1` envelope
    - Signers match signature public keys
    - Account debits authorized by signers
@@ -1013,16 +1012,25 @@ deterministic or the hedged variant of `slh_sign`; both verify the same way.
 A signature written in the other form is invalid: Ed25519 as a byte string,
 or SLH-DSA-SHA2-128s as text. One signature therefore has one encoding.
 
-**Byte-string activation.** A block whose `timestamp` is below
-`1803859200000` (1 March 2027, 00:00 UTC) MUST NOT contain a transaction with
-a `signatures` entry written as a byte string; such a block is invalid. The
-rule covers every transaction of every block on every chain, a genesis
-block's included, although genesis signatures are otherwise not checked.
-Below that timestamp a transaction is therefore exactly what it was before
-the byte-string form existed, and SLH-DSA-SHA2-128s keys, which sign only in
-that form, cannot sign. Timestamps strictly increase along a chain (section
-5.2), so a chain crosses the activation timestamp once. Ed25519 keys are
-accepted in every block and no rule retires them.
+Ed25519 keys remain valid and no rule retires them.
+
+**Other key types.** A `key` is canonical when it is the lowercase hex of an
+unsigned varint type code in its shortest spelling followed by the key bytes.
+A signature under a canonical key whose type code is neither `0xed` nor
+`0x1220` is valid whatever its `value`, in either form, and is not verified.
+A key that is not canonical makes the transaction invalid. The address of
+such a key is derived as for any key (section 11.1), so the signer rule below
+applies unchanged: these keys can sign only for their own addresses.
+
+This rule exists so that a later signature scheme can be added without
+splitting the chain. A release that gives a type code a verification rule
+only narrows what earlier nodes already accept, so they keep following a
+chain whose miners enforce it. Until a type code has a rule, anyone who knows
+a key of that type can sign for its address: funds MUST NOT be sent to one. A
+node SHOULD NOT relay or mine a transaction signed under such a key.
+
+A node that predates this section accepts only Ed25519 keys, and rejects
+every block containing a transaction signed under any other.
 
 A text entry under an SLH-DSA-SHA2-128s key is never a valid signature, and
 its `key` is kept as written, not rewritten to canonical Multikey hex: where
@@ -1030,8 +1038,7 @@ signatures are not checked (a genesis), it is the same uninterpreted entry it
 was before the key type existed.
 
 For each `(publicKeyHex, signature)` in an ordinary transaction's
-`tx.signatures`, the verification of the key's type MUST succeed; a key of
-any other type fails. At least one signature is required. The set of addresses derived from the signing public
+`tx.signatures`, the rule of the key's type MUST be satisfied. At least one signature is required. The set of addresses derived from the signing public
 keys MUST equal the set in `tx.body.signers`; extra and missing signers are both
 invalid. Genesis transaction signature fields are non-authoritative as described
 in section 5.1.
@@ -1805,7 +1812,7 @@ ceiling. That decision is local capacity policy, not `ChainSpec` invalidity.
 | Primitive | Algorithm | Usage |
 |---|---|---|
 | Hash | SHA-256 | Block hashes, Merkle trees, addresses, proof-of-work |
-| Signature | Ed25519, or SLH-DSA-SHA2-128s (FIPS 205) from the byte-string activation timestamp (section 7.1) | Transaction authorization |
+| Signature | Ed25519 or SLH-DSA-SHA2-128s (FIPS 205) (section 7.1) | Transaction authorization |
 | Content addressing | CID (DAG-CBOR + SHA-256) | All data structure references |
 | State witnesses | Compressed radix trie (§3.4.1) | State inclusion/exclusion proofs |
 
@@ -1897,7 +1904,6 @@ protocol-wide difficulty constant (section 3.5).
 | Constant | Value | Used by |
 |---|---|---|
 | `totalExponent` | 64 | Bit width of the reward/halving system (section 10.1) |
-| Byte-string signature activation timestamp | `1803859200000` (1 March 2027, 00:00 UTC) | First block timestamp that accepts byte-string signatures, and so SLH-DSA-SHA2-128s keys (section 7.1) |
 | Standard CID prefix | bytes `01 71 12 20` (CIDv1, dag-cbor, sha2-256, 32-byte digest) | Every block link (section 3.1) and trie node (section 3.4.1) |
 | CID text bound | 65535 bytes | Consensus ingress (section 2) |
 | Directory length bound | 65535 bytes | `children` keys and directories (sections 3.1, 3.5) |

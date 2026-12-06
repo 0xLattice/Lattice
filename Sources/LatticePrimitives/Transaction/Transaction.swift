@@ -116,14 +116,14 @@ public struct Transaction {
         body = try container.decode(HeaderImpl<TransactionBody>.self, forKey: .body)
     }
 
-    /// Whether a block with this timestamp accepts how these signatures are
-    /// encoded: a byte-string signature only from
-    /// `CryptoUtils.slhDSAActivationTimestamp` on. It applies to every
-    /// transaction in a block, a genesis block's included. Before that
-    /// timestamp a transaction is therefore exactly what it was before the
-    /// byte-string form existed.
-    public func signatureEncodingsAreAccepted(atBlockTimestamp timestamp: Int64) -> Bool {
-        byteStringSignatureKeys.isEmpty || timestamp >= CryptoUtils.slhDSAActivationTimestamp
+    /// Whether every signature is under a key type that is verified
+    /// (`CryptoUtils.SignatureRule`). A block may carry a transaction for
+    /// which this is false; a node has no reason to relay or mine one.
+    public var signatureKeyTypesAreVerified: Bool {
+        signatures.keys.allSatisfy {
+            let rule = CryptoUtils.signatureRule(forPublicKeyHex: $0)
+            return rule == .ed25519 || rule == .slhDSASHA2128s
+        }
     }
 
     /// The key type's one signature form: a byte string for

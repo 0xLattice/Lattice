@@ -8,11 +8,9 @@ import cashew
 import Foundation
 
 /// Transactions signed with SLH-DSA-SHA2-128s keys: what verifies, how the
-/// signature is encoded, and from which block timestamp a chain accepts them.
+/// signature is encoded, and that a block accepts them.
 @MainActor
 final class HashBasedSignatureTests: XCTestCase {
-    private static let activation = CryptoUtils.slhDSAActivationTimestamp
-
     /// One key and one signed transfer for the whole suite: signing takes
     /// seconds in a debug build.
     private struct Signed {
@@ -172,14 +170,12 @@ final class HashBasedSignatureTests: XCTestCase {
         let decoded = try DagCBOR.decode(Transaction.self, from: written)
         XCTAssertEqual(decoded.signatures, [uppercased: "not a signature", signed.key.publicKey: "00"])
         XCTAssertEqual(try DagCBOR.encode(decoded), written)
-        XCTAssertTrue(decoded.signatureEncodingsAreAccepted(atBlockTimestamp: Self.activation - 1))
     }
 
-    // MARK: - Activation
+    // MARK: - In a block
 
-    /// A root chain whose genesis, at `genesisTimestamp`, premines 1,000 to
-    /// the SLH-DSA key's address.
-    private func chain(genesisTimestamp: Int64) async throws -> (fetcher: StorableFetcher, genesis: Block) {
+    func testABlockAcceptsATransferSignedWithTheKey() async throws {
+        let genesisTimestamp: Int64 = 1_800_000_000_000
         let fetcher = StorableFetcher()
         let premine = TransactionBody(
             accountActions: [AccountAction(owner: Self.signed.address, delta: 1000)],
@@ -191,73 +187,15 @@ final class HashBasedSignatureTests: XCTestCase {
             transactions: [Transaction(signatures: [:], body: try HeaderImpl(node: premine))],
             timestamp: genesisTimestamp, target: UInt256(1000), fetcher: fetcher
         )
-        return (fetcher, genesis)
-    }
-
-    private func blockIsValid(carryingTheTransferAt timestamp: Int64) async throws -> Bool {
-        let (fetcher, genesis) = try await chain(genesisTimestamp: Self.activation - 60_000)
         let block = try await buildAndStoreBlock(
             previous: genesis, transactions: [Self.signed.transaction],
-            timestamp: timestamp, target: UInt256(1000), nonce: 1,
+            timestamp: genesisTimestamp + 60_000, target: UInt256(1000), nonce: 1,
             rewardRecipient: Self.signed.address, fetcher: fetcher
         )
-        return try await block.validateNexus(
+        let valid = try await block.validateNexus(
             fetcher: fetcher,
-            validationContext: ValidationContext(nowMilliseconds: Self.activation + 60_000)
+            validationContext: ValidationContext(nowMilliseconds: genesisTimestamp + 120_000)
         ).0
-    }
-
-    func testABlockAcceptsTheKeyFromTheActivationTimestampOn() async throws {
-        let before = try await blockIsValid(carryingTheTransferAt: Self.activation - 1)
-        XCTAssertFalse(before, "one millisecond before activation the block is invalid")
-        let at = try await blockIsValid(carryingTheTransferAt: Self.activation)
-        XCTAssertTrue(at, "at the activation timestamp the block is valid")
-    }
-
-    func testAnEd25519TransferIsAcceptedBeforeAndAfterActivation() async throws {
-        for timestamp in [Self.activation - 1, Self.activation] {
-            let fixture = try await CoinbaseFixture.make()
-            let block = try await buildAndStoreBlock(
-                previous: fixture.genesis, transactions: [fixture.transfer(debit: 10).transaction],
-                timestamp: timestamp, target: UInt256(1000), nonce: 1,
-                rewardRecipient: fixture.payerAddress, fetcher: fixture.fetcher
-            )
-            let valid = try await block.validateNexus(
-                fetcher: fixture.fetcher,
-                validationContext: ValidationContext(nowMilliseconds: Self.activation + 60_000)
-            ).0
-            XCTAssertTrue(valid, "timestamp \(timestamp)")
-        }
-    }
-
-    /// Genesis transactions are not signature-checked, so the encoding rule
-    /// is what keeps a byte-string signature out of a genesis before
-    /// activation. A text entry under the same key is the junk a genesis
-    /// could always carry, and is accepted as before.
-    func testAGenesisCarryingAByteStringSignatureIsInvalidBeforeActivation() async throws {
-        for (timestamp, asByteString, expected) in [
-            (Self.activation - 1, true, false), (Self.activation, true, true), (Self.activation - 1, false, true),
-        ] {
-            let fetcher = StorableFetcher()
-            let premine = TransactionBody(
-                accountActions: [AccountAction(owner: Self.signed.address, delta: 1000)],
-                actions: [], depositActions: [], receiptActions: [], withdrawalActions: [],
-                signers: [], nonce: 0, chainPath: ["Nexus"]
-            )
-            let genesis = try await buildAndStoreGenesis(
-                spec: ChainSpec.test(premine: 1000),
-                transactions: [Transaction(
-                    signatures: [Self.signed.key.publicKey: "00"],
-                    byteStringSignatureKeys: asByteString ? [Self.signed.key.publicKey] : [],
-                    body: try HeaderImpl(node: premine)
-                )],
-                timestamp: timestamp, target: UInt256(1000), fetcher: fetcher
-            )
-            let valid = try await genesis.validateGenesis(
-                fetcher: fetcher, chainPath: ["Nexus"],
-                validationContext: ValidationContext(nowMilliseconds: Self.activation + 60_000)
-            ).0
-            XCTAssertEqual(valid, expected, "timestamp \(timestamp), byte string \(asByteString)")
-        }
+        XCTAssertTrue(valid)
     }
 }

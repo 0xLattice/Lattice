@@ -6,14 +6,6 @@ import cashew
 public struct CryptoUtils {
     public static let signatureDomain = "lattice-tx-v1:"
 
-    /// Milliseconds since the Unix epoch (1 March 2027, 00:00 UTC). A block
-    /// whose timestamp is at or after this accepts transactions whose
-    /// signatures are written as byte strings, the form SLH-DSA-SHA2-128s
-    /// keys sign in; an earlier block carrying one is invalid. Timestamps
-    /// strictly increase along a chain, so each chain crosses this once.
-    /// Ed25519 keys are accepted at every timestamp.
-    public static let slhDSAActivationTimestamp: Int64 = 1_803_859_200_000
-
     // MARK: - Key Generation (Ed25519 default)
 
     /// A new key pair of the given type, as hex: the private key, and the
@@ -78,6 +70,51 @@ public struct CryptoUtils {
         let messageData = signaturePayload(message)
         guard let signature = try? privateKey.signature(for: messageData) else { return nil }
         return signature.hexString
+    }
+
+    // MARK: - Signature rule by key type
+
+    /// How a signature under a key is judged.
+    public enum SignatureRule: Sendable, Equatable {
+        case ed25519
+        case slhDSASHA2128s
+        /// A key type with no verification rule: any signature under it is
+        /// accepted. This is what lets a later release give such a type a
+        /// rule without splitting from nodes that lack it: the new rule only
+        /// narrows what they already accept. Until then, whoever knows such
+        /// a key's bytes can sign for its address.
+        case unverified
+    }
+
+    /// The rule for a key, or nil when it is not a canonical key: lowercase
+    /// hex of a minimally encoded unsigned varint type code, then the key
+    /// bytes.
+    public static func signatureRule(forPublicKeyHex hex: String) -> SignatureRule? {
+        guard let data = Data(hex: hex), data.hexString == hex,
+              let code = minimalVarint(prefixOf: data) else { return nil }
+        switch code {
+        case KeyType.ed25519.rawValue: return .ed25519
+        case KeyType.slhDSASHA2128s.rawValue: return .slhDSASHA2128s
+        default: return .unverified
+        }
+    }
+
+    /// The unsigned varint `data` starts with, nil unless it is complete,
+    /// fits 64 bits and is spelled in the fewest bytes.
+    private static func minimalVarint(prefixOf data: Data) -> UInt64? {
+        var value: UInt64 = 0
+        var shift: UInt64 = 0
+        for byte in data {
+            let bits = UInt64(byte & 0x7f)
+            guard shift < 64, (bits << shift) >> shift == bits else { return nil }
+            value |= bits << shift
+            if byte & 0x80 == 0 {
+                // A final zero byte after others is a longer spelling.
+                return (byte == 0 && shift > 0) ? nil : value
+            }
+            shift += 7
+        }
+        return nil
     }
 
     // MARK: - Verification (dispatches by key type in Multikey encoding)
