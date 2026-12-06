@@ -32,6 +32,7 @@ are listed under [Negative vectors](#negative-vectors). Every vector in
 | `encoding.json` | DAG-CBOR bytes (`dagCborHex`) and CID (`cid`) for a `TransactionBody` with each action kind, a `Transaction` with one signer and one with two, a genesis `Block` at the maximum target and one at a lower target, and two `ChainSpec`s. `value` shows the same fields as readable JSON, for building the value in an SDK. `dagCborHex` is normative. | §3 |
 | `addresses.json` | Ed25519 key (`privateKey` when one is known, then `publicKeyEd25519Hex`), its Multikey hex (`publicKey`), the DAG-CBOR `PublicKey` node, and the `address`. | §11.1 |
 | `signing.json` | Ed25519 signatures over `signedBytesHex = UTF8("lattice-tx-v1:" + message)`. Scheme `message` verifies with `CryptoUtils.verify`. Scheme `transaction` carries the body (`transactionBodyDagCborHex`, `transactionBodyCid`) and verifies with `TransactionSigning.verify`: its `message` is the `lattice-tx-v1` envelope, the only valid signing input. | §7.1 |
+| `slh-dsa.json` | A fixed SLH-DSA-SHA2-128s key (`skSeed`, `skPrf`, `pkSeed`, the 64-byte `privateKey`, the 32-byte `publicKeySLHDSAHex`, its Multikey hex `publicKey` with code `0x1220`, and the `address`); signatures by it over `signedBytesHex = UTF8("lattice-tx-v1:" + message)`, which verify with `CryptoUtils.verify`; and one signed `Transaction` (`dagCborHex`, `cid`) with its body, whose signature is a CBOR byte string. Signing is the deterministic variant, so an SDK that signs deterministically reproduces every signature byte for byte. | §7.1 |
 | `proofs.json` | Sparse proofs over an `AccountState` trie (address to uint64 balance): only the nodes on one key's path. The trie is the compressed radix trie of spec §3.4.1, not a fixed-depth sparse Merkle tree. `entries` are the content-addressed DAG-CBOR nodes along the key's path. A proof is valid when `key` resolves from `root`, using only those entries (each checked against its CID), to exactly `value`, or to absence when `value` is `null`. | §3.4 |
 
 ## Negative vectors
@@ -48,6 +49,9 @@ Each of these has `"valid": false` and must be rejected.
 | `signing.json` | `message/malleated-signature-s-plus-l` | The signature is malleated (S + L) |
 | `signing.json` | `transaction/legacy-body-cid` | The signature is over the bare body CID, not the `lattice-tx-v1` envelope. Its `message` is the body CID. A bare body-CID message is never a valid signing input (spec §7.1) |
 | `signing.json` | `transaction/tampered-nonce` | The nonce was changed after signing |
+| `slh-dsa.json` | `message/tampered-message` | The message was changed after signing |
+| `slh-dsa.json` | `message/signature-one-byte-short` | The signature is 7,855 bytes |
+| `slh-dsa.json` | `message/under-ed25519-key` | The signature is checked against an Ed25519 key |
 | `proofs.json` | `negative/wrong-root` | The proof is checked against another root |
 | `proofs.json` | `negative/wrong-value` | The claimed value is not the stored one |
 | `proofs.json` | `negative/absence-of-present-key` | Absence is claimed for a key that is present |
@@ -70,8 +74,11 @@ specification states them in [§3.8](../docs/spec.md#38-encoding).
   `block/genesis-non-max-target`).
 - An absent optional field is omitted, not encoded as null.
 - A transaction's `signatures` is an array of `{"key", "value"}` maps
-  (public-key hex, signature hex), sorted ascending by `key`, independent of
-  the order of `signers` (see `transaction/signed-two-signers`).
+  (public-key hex, signature), sorted ascending by `key`, independent of
+  the order of `signers` (see `transaction/signed-two-signers`). The
+  signature of an Ed25519 key is a hex text string; the signature of an
+  SLH-DSA-SHA2-128s key is a CBOR byte string (see `transaction/signed` in
+  `slh-dsa.json`).
 - A CID string is multibase prefix `b` followed by lowercase RFC 4648 base32
   without padding of the binary CID: version `0x01` (CIDv1), codec `0x71`
   (dag-cbor), then the multihash `0x12 0x20` (sha2-256, 32 bytes) and the

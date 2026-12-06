@@ -151,14 +151,19 @@ as the DAG-CBOR decoder reads, which the encoder enforces.
 
 ```
 Transaction = (
-    signatures: Map<PublicKeyHex, SignatureHex>,
+    signatures: Map<PublicKeyHex, Signature>,
     body:       CID(TransactionBody)
 )
 ```
 
 `signatures` has one entry per signing key. It is encoded as an array of
-`{key, value}` maps (public-key hex, signature hex) sorted ascending by `key`;
-an encoding that repeats a key does not decode (section 3.8).
+`{key, value}` maps sorted ascending by `key`; an encoding that repeats a key
+does not decode (section 3.8). `key` is the public-key hex as a text string.
+`value` is either a text string or a CBOR byte string, and an entry is read
+and written in the form it has. The signature rule (section 7.1) accepts each
+key type in one form only: the signature of an Ed25519 key as lowercase hex
+in a text string, and the signature of an SLH-DSA-SHA2-128s key as a byte
+string.
 
 ### 3.3 TransactionBody
 
@@ -363,7 +368,7 @@ CID of section 3.1 over those bytes. Field values are encoded as follows:
 | An address (`rewardRecipient`, `signers`, `owner`, `demander`, `withdrawer`) | The CID as a plain text string |
 | `U256` (`target`, `nextTarget`) | A text string: `0x` followed by lowercase hex digits with no leading zeros; zero is `0x0` |
 | An absent optional field (`previousBlock`, `rewardRecipient`, a trie node's `value`) | Omitted from the map, not encoded as null |
-| `Transaction.signatures` | An array of `{key, value}` maps, sorted ascending by `key` |
+| `Transaction.signatures` | An array of `{key, value}` maps, sorted ascending by `key`. `value` is a text string of hex for an Ed25519 key and a byte string (major type 2) for an SLH-DSA-SHA2-128s key |
 
 **Note (non-normative).** The reference encoders are
 `UInt256.toPrefixedHexString` and `Transaction.encode(to:)`. The
@@ -977,7 +982,7 @@ bodyCID:<byte length>:<CID(tx.body)>
 ```
 
 The `chainPath.component` line is repeated once per component, in order. The
-exact Ed25519 message is:
+exact message signed, under either key type, is:
 
 ```text
 signaturePayload = UTF8("lattice-tx-v1:" || envelope)
@@ -992,9 +997,48 @@ the same outer domain (`UTF8("lattice-tx-v1:" || CID(tx.body))`), is invalid.
 One body therefore has exactly one valid signature form per key, and so one
 transaction CID per signer set. Signing keys remain canonical Multikey values.
 
-For each `(publicKeyHex, signatureHex)` in an ordinary transaction's
-`tx.signatures`, one accepted Ed25519 verification MUST succeed. At least one
-signature is required. The set of addresses derived from the signing public
+A signing key is one of two types, told apart by its Multikey code:
+
+| Key type | Multikey code | Public key | Signature | Written as |
+|---|---|---|---|---|
+| Ed25519 | `0xed` | 32 bytes | 64 bytes | Lowercase hex in a text string |
+| SLH-DSA-SHA2-128s (FIPS 205) | `0x1220` | 32 bytes (`PK.seed \|\| PK.root`) | 7,856 bytes | A CBOR byte string |
+
+An SLH-DSA-SHA2-128s signature is verified with FIPS 205 `slh_verify`
+(Algorithm 24: pure, not pre-hashed) over `signaturePayload` with an empty
+context string. Its security rests on SHA-256 alone. A signer MAY use the
+deterministic or the hedged variant of `slh_sign`; both verify the same way.
+
+A signature written in the other form is invalid: Ed25519 as a byte string,
+or SLH-DSA-SHA2-128s as text. One signature therefore has one encoding.
+
+Ed25519 keys remain valid and no rule retires them.
+
+**Other key types.** A `key` is canonical when it is the lowercase hex of an
+unsigned varint type code in its shortest spelling followed by the key bytes.
+A signature under a canonical key whose type code is neither `0xed` nor
+`0x1220` is valid whatever its `value`, in either form, and is not verified.
+A key that is not canonical makes the transaction invalid. The address of
+such a key is derived as for any key (section 11.1), so the signer rule below
+applies unchanged: these keys can sign only for their own addresses.
+
+This rule exists so that a later signature scheme can be added without
+splitting the chain. A release that gives a type code a verification rule
+only narrows what earlier nodes already accept, so they keep following a
+chain whose miners enforce it. Until a type code has a rule, anyone who knows
+a key of that type can sign for its address: funds MUST NOT be sent to one. A
+node SHOULD NOT relay or mine a transaction signed under such a key.
+
+A node that predates this section accepts only Ed25519 keys, and rejects
+every block containing a transaction signed under any other.
+
+A text entry under an SLH-DSA-SHA2-128s key is never a valid signature, and
+its `key` is kept as written, not rewritten to canonical Multikey hex: where
+signatures are not checked (a genesis), it is the same uninterpreted entry it
+was before the key type existed.
+
+For each `(publicKeyHex, signature)` in an ordinary transaction's
+`tx.signatures`, the rule of the key's type MUST be satisfied. At least one signature is required. The set of addresses derived from the signing public
 keys MUST equal the set in `tx.body.signers`; extra and missing signers are both
 invalid. Genesis transaction signature fields are non-authoritative as described
 in section 5.1.
@@ -1768,7 +1812,7 @@ ceiling. That decision is local capacity policy, not `ChainSpec` invalidity.
 | Primitive | Algorithm | Usage |
 |---|---|---|
 | Hash | SHA-256 | Block hashes, Merkle trees, addresses, proof-of-work |
-| Signature | Ed25519 | Transaction authorization |
+| Signature | Ed25519 or SLH-DSA-SHA2-128s (FIPS 205) (section 7.1) | Transaction authorization |
 | Content addressing | CID (DAG-CBOR + SHA-256) | All data structure references |
 | State witnesses | Compressed radix trie (§3.4.1) | State inclusion/exclusion proofs |
 
@@ -1778,7 +1822,7 @@ ceiling. That decision is local capacity policy, not `ChainSpec` invalidity.
 address(publicKey) = CID(PublicKey(key: publicKey))
 ```
 
-An address is the Content Identifier (DAG-CBOR + SHA-256) of the `PublicKey` struct wrapping the key. Public keys are encoded as Multikey, and Ed25519 is the key type used for signing.
+An address is the Content Identifier (DAG-CBOR + SHA-256) of the `PublicKey` struct wrapping the key. Public keys are encoded as Multikey. The key types used for signing are Ed25519 and SLH-DSA-SHA2-128s (section 7.1); a key of each type has its own address.
 
 ## 12. Invariants
 

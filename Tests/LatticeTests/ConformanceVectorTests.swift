@@ -32,7 +32,7 @@ final class ConformanceVectorTests: XCTestCase {
     static let vectorVersion = 1
 
     static let files = [
-        "encoding.json", "addresses.json", "signing.json", "proofs.json",
+        "encoding.json", "addresses.json", "signing.json", "proofs.json", "slh-dsa.json",
     ]
 
     static var directory: URL {

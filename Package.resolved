@@ -1,5 +1,5 @@
 {
-  "originHash" : "436fbe2e2d50fdd16513efebd980d7bdf43cb56ffcfe720d012b1a5dad521aa9",
+  "originHash" : "3a54f0065b4be9d8936ac2f94756cfe2dd244c31a36bf9904d401602aa473927",
   "pins" : [
     {
       "identity" : "arraytrie",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/0xLattice/cashew.git",
       "state" : {
-        "revision" : "d2baa3e8e033013fcaf4ebfed8bf265aeb1f46d2",
-        "version" : "5.4.0"
+        "revision" : "75c82793c36dfe67671567e720dfcbc40372369a",
+        "version" : "5.5.0"
       }
     },
     {
@@ -51,8 +51,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/0xLattice/Multikey.git",
       "state" : {
-        "revision" : "413c70e96c4de9af573e16b58ffc6a107911eb9f",
-        "version" : "1.0.0"
+        "revision" : "d3e6d7f7529f16d76a043110f8d61ef8c43a98ca",
+        "version" : "1.1.0"
       }
     },
     {

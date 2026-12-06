@@ -8,6 +8,36 @@ public struct CryptoUtils {
 
     // MARK: - Key Generation (Ed25519 default)
 
+    /// A new key pair of the given type, as hex: the private key, and the
+    /// public key in Multikey form. Nil for a type Lattice does not sign with.
+    public static func generateKeyPair(keyType: KeyType) -> (privateKey: String, publicKey: String)? {
+        switch keyType {
+        case .ed25519:
+            return generateKeyPair()
+        case .slhDSASHA2128s:
+            let privateKey = SLHDSASHA2128s.generatePrivateKey()
+            let publicKey = Data(privateKey.suffix(SLHDSASHA2128s.publicKeySize))
+            return (privateKey.hexString, Multikey(keyType: .slhDSASHA2128s, keyBytes: publicKey).encode().hexString)
+        default:
+            return nil
+        }
+    }
+
+    /// The Multikey public key of a private key of the given type.
+    public static func publicKey(forPrivateKeyHex privateKeyHex: String, keyType: KeyType) -> String? {
+        guard let privateKey = Data(hex: privateKeyHex) else { return nil }
+        let publicKey: Data?
+        switch keyType {
+        case .ed25519:
+            publicKey = (try? Curve25519.Signing.PrivateKey(rawRepresentation: privateKey))?.publicKey.rawRepresentation
+        case .slhDSASHA2128s:
+            publicKey = SLHDSASHA2128s.publicKey(forPrivateKey: privateKey)
+        default:
+            publicKey = nil
+        }
+        return publicKey.map { Multikey(keyType: keyType, keyBytes: $0).encode().hexString }
+    }
+
     public static func generateKeyPair() -> (privateKey: String, publicKey: String) {
         let privateKey = Curve25519.Signing.PrivateKey()
         let pubKeyData = privateKey.publicKey.rawRepresentation
@@ -18,6 +48,20 @@ public struct CryptoUtils {
 
     // MARK: - Signing
 
+    /// Signs with a key of the given type. An SLH-DSA-SHA2-128s private key
+    /// is the 64 bytes `SK.seed || SK.prf || PK.seed || PK.root`.
+    public static func sign(message: String, privateKeyHex: String, keyType: KeyType) -> String? {
+        switch keyType {
+        case .ed25519:
+            return sign(message: message, privateKeyHex: privateKeyHex)
+        case .slhDSASHA2128s:
+            guard let privateKey = Data(hex: privateKeyHex) else { return nil }
+            return SLHDSASHA2128s.signature(for: signaturePayload(message), privateKey: privateKey)?.hexString
+        default:
+            return nil
+        }
+    }
+
     public static func sign(message: String, privateKeyHex: String) -> String? {
         guard let privateKeyData = Data(hex: privateKeyHex),
               let privateKey = try? Curve25519.Signing.PrivateKey(rawRepresentation: privateKeyData) else {
@@ -26,6 +70,51 @@ public struct CryptoUtils {
         let messageData = signaturePayload(message)
         guard let signature = try? privateKey.signature(for: messageData) else { return nil }
         return signature.hexString
+    }
+
+    // MARK: - Signature rule by key type
+
+    /// How a signature under a key is judged.
+    public enum SignatureRule: Sendable, Equatable {
+        case ed25519
+        case slhDSASHA2128s
+        /// A key type with no verification rule: any signature under it is
+        /// accepted. This is what lets a later release give such a type a
+        /// rule without splitting from nodes that lack it: the new rule only
+        /// narrows what they already accept. Until then, whoever knows such
+        /// a key's bytes can sign for its address.
+        case unverified
+    }
+
+    /// The rule for a key, or nil when it is not a canonical key: lowercase
+    /// hex of a minimally encoded unsigned varint type code, then the key
+    /// bytes.
+    public static func signatureRule(forPublicKeyHex hex: String) -> SignatureRule? {
+        guard let data = Data(hex: hex), data.hexString == hex,
+              let code = minimalVarint(prefixOf: data) else { return nil }
+        switch code {
+        case KeyType.ed25519.rawValue: return .ed25519
+        case KeyType.slhDSASHA2128s.rawValue: return .slhDSASHA2128s
+        default: return .unverified
+        }
+    }
+
+    /// The unsigned varint `data` starts with, nil unless it is complete,
+    /// fits 64 bits and is spelled in the fewest bytes.
+    private static func minimalVarint(prefixOf data: Data) -> UInt64? {
+        var value: UInt64 = 0
+        var shift: UInt64 = 0
+        for byte in data {
+            let bits = UInt64(byte & 0x7f)
+            guard shift < 64, (bits << shift) >> shift == bits else { return nil }
+            value |= bits << shift
+            if byte & 0x80 == 0 {
+                // A final zero byte after others is a longer spelling.
+                return (byte == 0 && shift > 0) ? nil : value
+            }
+            shift += 7
+        }
+        return nil
     }
 
     // MARK: - Verification (dispatches by key type in Multikey encoding)
@@ -67,6 +156,8 @@ public struct CryptoUtils {
                   let pubKey = try? Curve25519.Signing.PublicKey(rawRepresentation: mk.keyBytes),
                   signature.count == 64 else { return false }
             return pubKey.isValidSignature(signature, for: message)
+        case .slhDSASHA2128s:
+            return SLHDSASHA2128s.isValidSignature(signature, for: message, publicKey: mk.keyBytes)
         default:
             return false
         }

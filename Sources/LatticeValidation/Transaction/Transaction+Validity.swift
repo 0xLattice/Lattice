@@ -3,20 +3,32 @@ import Foundation
 import LatticePrimitives
 
 extension Transaction {
-    /// The consensus signature rule: every attached signature must verify over
-    /// the lattice-tx-v1 envelope preimage, and at least one
-    /// signature must be present. Requires a resolved body.
+    /// The consensus signature rule: at least one signature must be present,
+    /// every key must be canonical, and every signature under a verified key
+    /// type must verify over the lattice-tx-v1 envelope preimage. A
+    /// signature under any other key type is accepted as it is
+    /// (`CryptoUtils.SignatureRule.unverified`). Requires a resolved body.
     public func signaturesAreValid() -> Bool {
         guard let bodyNode = body.node else { return false }
         return signaturesAreValid(bodyNode)
     }
 
     private func signaturesAreValid(_ bodyNode: TransactionBody) -> Bool {
-        guard let signatures = Self.normalized(signatures),
-              !signatures.isEmpty else {
+        guard let (signatures, byteStringKeys) = Self.normalized(
+            signatures, byteStringKeys: byteStringSignatureKeys
+        ), !signatures.isEmpty else {
             return false
         }
         for (publicKeyHex, signature) in signatures {
+            switch CryptoUtils.signatureRule(forPublicKeyHex: publicKeyHex) {
+            case nil: return false
+            case .unverified: continue
+            case .ed25519, .slhDSASHA2128s: break
+            }
+            // One form per key type, so one signature has one encoding.
+            if !Self.signatureForm(isByteString: byteStringKeys.contains(publicKeyHex), fitsKey: publicKeyHex) {
+                return false
+            }
             if !TransactionSigning.verify(body: bodyNode, bodyCID: body.rawCID, signature: signature, publicKeyHex: publicKeyHex) {
                 return false
             }
@@ -34,7 +46,9 @@ extension Transaction {
     }
 
     private func signaturesMatchSigners(_ bodyNode: TransactionBody) -> Bool {
-        guard let signatures = Self.normalized(signatures) else { return false }
+        guard let signatures = Self.normalized(
+            signatures, byteStringKeys: byteStringSignatureKeys
+        )?.signatures else { return false }
         let signatureHashes = Set(signatures.keys.map {
             CryptoUtils.createAddress(from: $0)
         })
