@@ -38,7 +38,7 @@ final class HashBasedSignatureTests: XCTestCase {
 
     // MARK: - Keys and signatures
 
-    func testAKeyIsMultikeyWithTheRegisteredCodeAndDerivesToItsPublicKey() {
+    func testAKeyIsMultikeyWithTheRegisteredCodeAndDerivesToItsPublicKey() async {
         let key = Self.signed.key
         XCTAssertTrue(key.publicKey.hasPrefix("a024"), "varint of 0x1220, slhdsa-sha2-128s-pub")
         XCTAssertEqual(key.publicKey.count, 4 + 64)
@@ -49,7 +49,7 @@ final class HashBasedSignatureTests: XCTestCase {
         XCTAssertTrue(CryptoUtils.isAddress(Self.signed.address, of: key.publicKey))
     }
 
-    func testATransactionSignatureVerifiesOnlyForItsBodyAndKey() throws {
+    func testATransactionSignatureVerifiesOnlyForItsBodyAndKey() async throws {
         let signed = Self.signed
         let signature = try XCTUnwrap(signed.transaction.signatures[signed.key.publicKey])
         XCTAssertEqual(signature.count, 2 * 7_856)
@@ -78,7 +78,7 @@ final class HashBasedSignatureTests: XCTestCase {
 
     // MARK: - Encoding
 
-    func testTheSignatureIsEncodedAsBytesAndDecodesToTheSameTransaction() throws {
+    func testTheSignatureIsEncodedAsBytesAndDecodesToTheSameTransaction() async throws {
         let signed = Self.signed
         let signature = try XCTUnwrap(Data(hex: try XCTUnwrap(signed.transaction.signatures[signed.key.publicKey])))
         let encoded = try DagCBOR.encode(signed.transaction)
@@ -116,7 +116,7 @@ final class HashBasedSignatureTests: XCTestCase {
             .set(properties: [TRANSACTION_BODY_PROPERTY: Self.signed.transaction.body])
     }
 
-    func testEachKeyTypeVerifiesInOneSignatureFormOnly() throws {
+    func testEachKeyTypeVerifiesInOneSignatureFormOnly() async throws {
         let signed = Self.signed
         let signatureHex = try XCTUnwrap(signed.transaction.signatures[signed.key.publicKey])
 
@@ -157,7 +157,7 @@ final class HashBasedSignatureTests: XCTestCase {
     /// Before this key type existed a node did not parse an SLH-DSA key, so a
     /// text entry under one was kept as written, whatever its spelling. It
     /// still is: such a transaction decodes to the same bytes and CID.
-    func testATextEntryUnderAnSLHDSAKeyDecodesAsItDidBeforeTheKeyTypeExisted() throws {
+    func testATextEntryUnderAnSLHDSAKeyDecodesAsItDidBeforeTheKeyTypeExisted() async throws {
         let signed = Self.signed
         let uppercased = "A024" + signed.key.publicKey.dropFirst(4)
         let written = try DagCBOR.encode(Respelled(
@@ -197,5 +197,47 @@ final class HashBasedSignatureTests: XCTestCase {
             validationContext: ValidationContext(nowMilliseconds: genesisTimestamp + 120_000)
         ).0
         XCTAssertTrue(valid)
+    }
+
+    /// A key of a type with no verification rule signs nothing, whatever
+    /// stands as its signature: a block spending from its address is invalid.
+    func testABlockRefusesATransferUnderAnyOtherKeyType() async throws {
+        // Type code 0x1221 (varint `a1 24`), which no rule reads.
+        let key = "a124" + String(repeating: "5a", count: 32)
+        let address = CryptoUtils.createAddress(from: key)
+        let genesisTimestamp: Int64 = 1_800_000_000_000
+        let fetcher = StorableFetcher()
+        let premine = TransactionBody(
+            accountActions: [AccountAction(owner: address, delta: 1000)],
+            actions: [], depositActions: [], receiptActions: [], withdrawalActions: [],
+            signers: [], nonce: 0, chainPath: ["Nexus"]
+        )
+        let genesis = try await buildAndStoreGenesis(
+            spec: ChainSpec.test(premine: 1000),
+            transactions: [Transaction(signatures: [:], body: try HeaderImpl(node: premine))],
+            timestamp: genesisTimestamp, target: UInt256(1000), fetcher: fetcher
+        )
+        let body = TransactionBody(
+            accountActions: [AccountAction(owner: address, delta: -100)],
+            actions: [], depositActions: [], receiptActions: [], withdrawalActions: [],
+            signers: [address], nonce: 0, chainPath: ["Nexus"]
+        )
+        for (value, asBytes) in [("", false), ("00ff", false), ("00ff", true)] {
+            let transfer = Transaction(
+                signatures: [key: value], byteStringSignatureKeys: asBytes ? [key] : [],
+                body: try HeaderImpl(node: body)
+            )
+            XCTAssertFalse(transfer.signaturesAreValid())
+            let block = try await buildAndStoreBlock(
+                previous: genesis, transactions: [transfer],
+                timestamp: genesisTimestamp + 60_000, target: UInt256(1000), nonce: 1,
+                rewardRecipient: address, fetcher: fetcher
+            )
+            let valid = try await block.validateNexus(
+                fetcher: fetcher,
+                validationContext: ValidationContext(nowMilliseconds: genesisTimestamp + 120_000)
+            ).0
+            XCTAssertFalse(valid, "signature \(value.debugDescription), as bytes: \(asBytes)")
+        }
     }
 }
