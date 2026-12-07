@@ -88,9 +88,14 @@ The child stores 100 at `Alice/40/7`. From this block on, that 100 is locked.
   protocol does not require that; it requires only that the block as a whole
   does not create value.
 
-**There is no timeout, cancellation, or refund.** If nobody pays the receipt
-and withdraws, the deposit stays locked. Applications must account for that
-before creating a deposit.
+**There is no timeout, and no separate cancel action.** If nobody pays the
+receipt and withdraws, the deposit stays locked. Alice takes a deposit back by
+filling it herself: she signs the receipt as the withdrawer, which debits and
+credits her own parent account by the same 40 and so nets to nothing
+([spec §6.2](spec.md#62-account-state-transitions)), then withdraws on the
+child. It costs her the two transaction fees, and she needs a parent account
+that can pay one. Until her receipt is in a parent block, anyone else can
+still fill the deposit first.
 
 Rules: [spec §6.4](spec.md#64-deposit-state-transitions),
 [§7.3](spec.md#73-depositreceiptwithdrawal-authorization),
