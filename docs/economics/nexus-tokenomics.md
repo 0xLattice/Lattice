@@ -95,16 +95,24 @@ The geometric closed-form limit is
     = 1,838,363,443,200
 ```
 
-The exact integer-terminated schedule is
+The integer-terminated schedule sums to
 
 ```text
 halvingInterval * (2^21 - 1)
     = 1,838,362,566,600
 ```
 
+The genesis block pays no reward beyond the premine, so the slot at height 0 is
+never issued. The most that can ever exist is therefore
+
+```text
+1,838,362,566,600 - 1,048,576
+    = 1,838,361,518,024
+```
+
 The premine is exactly 10% of the closed-form limit and approximately 10% of the
-exact integer-terminated supply. The small difference is the finite tail removed
-by integer halving.
+maximum supply. The small difference is the finite tail removed by integer
+halving and the unissued slot at height 0.
 
 ## Cadence
 
