@@ -1,13 +1,13 @@
 {
-  "originHash" : "3a54f0065b4be9d8936ac2f94756cfe2dd244c31a36bf9904d401602aa473927",
+  "originHash" : "9f6549df7d182d774ad9dd012bf89886e65a848f43f1c2cb0eb6a44f40a02475",
   "pins" : [
     {
       "identity" : "arraytrie",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/0xLattice/ArrayTrie.git",
       "state" : {
-        "revision" : "8f8d3aacbd86999fffeebd60a0e89a423a41a8dc",
-        "version" : "1.0.1"
+        "revision" : "94761f44193bffad7c069312f90d356d177edd54",
+        "version" : "1.0.3"
       }
     },
     {
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/0xLattice/cashew.git",
       "state" : {
-        "revision" : "75c82793c36dfe67671567e720dfcbc40372369a",
-        "version" : "5.5.0"
+        "revision" : "aafdfa610eeba2900c6e3dc6325119c692cd5b7e",
+        "version" : "5.5.1"
       }
     },
     {
@@ -193,10 +193,10 @@
     {
       "identity" : "triedictionary",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/adalinxx/TrieDictionary.git",
+      "location" : "https://github.com/0xLattice/TrieDictionary.git",
       "state" : {
-        "revision" : "3ee63e31eb7d53cf56a5e7786e6671a7c4e422f5",
-        "version" : "0.0.9"
+        "revision" : "7c14366fe9c65c34806bceb8283687f62fc3f2e1",
+        "version" : "0.0.11"
       }
     },
     {
