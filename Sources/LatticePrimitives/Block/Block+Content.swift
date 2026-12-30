@@ -216,10 +216,10 @@ public extension Block {
         closure[header.rawCID] = header
         guard beneath else { return }
         for property in node.properties() {
-            if let child = node.get(property: property) { collect(child, beneath: true, into: &closure) }
+            if let child = node.get(property: property) { deep { collect(child, beneath: true, into: &closure) } }
         }
         if let radix = node as? any RadixNode, let value = radix.value as? any Header {
-            collect(value, beneath: true, into: &closure)
+            deep { collect(value, beneath: true, into: &closure) }
         }
     }
 }
